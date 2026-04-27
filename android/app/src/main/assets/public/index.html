@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f1c">
+<title>StockAI — Indian Market Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<!-- Capacitor bridge for native Android features -->
+<script>
+// SERVER CONFIGURATION
+// Change SERVER_URL to your computer's IP address when running on a real device
+// Example: 'http://192.168.1.10:4000'
+// For emulator: 'http://10.0.2.2:4000'
+// For same device (rare): 'http://localhost:4000'
+window.SERVER_URL = (function() {
+  // 1. Respect user-configured URL (set via Settings page)
+  var stored = localStorage.getItem('sa_server_url');
+  if (stored) return stored;
+
+  var ua   = navigator.userAgent || '';
+  var host = window.location.hostname;
+  var proto = window.location.protocol;
+
+  // 2. Android app loading from file:// (APK / Capacitor) → emulator IP
+  if (proto === 'file:' && ua.includes('Android')) return 'http://10.0.2.2:4000';
+
+  // 3. Served from a real deployment server (Render, VPS, custom domain)
+  //    Use the same origin so no URL needs to be hard-coded
+  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '') {
+    return window.location.origin;
+  }
+
+  // 4. Local development fallback
+  return 'http://localhost:4000';
+})();
+</script>
+<style>
+/* Mobile / Android safe area support */
+* { -webkit-tap-highlight-color: transparent; }
+body { overscroll-behavior: none; }
+.nav { padding-top: env(safe-area-inset-top); padding-left: max(22px, env(safe-area-inset-left)); padding-right: max(22px, env(safe-area-inset-right)); }
+.sidebar { top: calc(62px + env(safe-area-inset-top)); padding-bottom: env(safe-area-inset-bottom); }
+.content { margin-top: calc(62px + env(safe-area-inset-top)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.layout { margin-top: calc(62px + env(safe-area-inset-top)); }
+:root{--bg:#0b0f1c;--bg2:#111827;--card:#151e2e;--card2:#1a2438;--hover:#1d2840;--blue:#3b82f6;--blue2:#1d4ed8;--green:#10b981;--red:#ef4444;--orange:#f59e0b;--purple:#8b5cf6;--teal:#06b6d4;--text:#f0f4ff;--sub:#8899b4;--mute:#4a5a72;--border:#1c2a3f;--r:14px;--rs:9px;--glow:0 0 20px rgba(59,130,246,.12);}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+::-webkit-scrollbar{width:5px;height:5px;}::-webkit-scrollbar-track{background:var(--bg2);}::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+/* NAVBAR */
+.nav{position:fixed;top:0;left:0;right:0;z-index:200;height:62px;background:rgba(11,15,28,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 22px;}
+.brand{display:flex;align-items:center;gap:9px;font-size:1.15rem;font-weight:800;color:var(--text);cursor:pointer;text-decoration:none;}
+.brand-icon{width:30px;height:30px;background:linear-gradient(135deg,var(--blue),var(--purple));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.9rem;}
+.brand-tag{font-size:.62rem;color:var(--green);background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.2);border-radius:999px;padding:2px 7px;font-weight:600;}
+.nright{display:flex;align-items:center;gap:10px;}
+/* Search */
+.sw{position:relative;}
+.sw input{background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);padding:8px 12px 8px 36px;color:var(--text);width:280px;font-size:.85rem;outline:none;transition:.25s;}
+.sw input:focus{border-color:var(--blue);width:330px;box-shadow:var(--glow);}
+.si{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--mute);pointer-events:none;}
+.sdrop{position:absolute;top:calc(100%+6px);left:0;right:0;background:var(--card);border:1px solid var(--border);border-radius:var(--r);z-index:400;max-height:380px;overflow-y:auto;display:none;box-shadow:0 12px 40px rgba(0,0,0,.6);}
+.sdrop.open{display:block;}
+.sitem{padding:11px 15px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);transition:.12s;}
+
+.sitem:last-child{border-bottom:none;}
+.sitem.khov{background:var(--hover);}
+.sitem:hover,.sitem.hover{background:var(--hover);}
+.sitem{cursor:pointer;}
+.sno{padding:14px 15px;color:var(--mute);font-size:.85rem;text-align:center;}
+/* LAYOUT */
+.layout{display:flex;margin-top:62px;min-height:calc(100vh - 62px);}
+.sidebar{position:fixed;top:62px;left:0;width:228px;height:calc(100vh - 62px);background:var(--bg2);border-right:1px solid var(--border);padding:14px 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;}
+.ni{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:var(--rs);color:var(--sub);font-size:.875rem;font-weight:500;cursor:pointer;transition:.15s;}
+.ni:hover{background:var(--hover);color:var(--text);}
+.ni.active{background:rgba(59,130,246,.14);color:var(--blue);}
+.ni .icon{font-size:1rem;width:20px;text-align:center;}
+.slbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--mute);padding:14px 13px 4px;}
+.content{flex:1;padding:28px;margin-left:228px;scroll-behavior:auto;overflow-anchor:none;}
+.page{display:none;}.page.on{display:block;}
+/* Cards */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:22px;}
+.card-sm{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px;}
+.chdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;}
+.ct{font-size:.92rem;font-weight:600;color:var(--text);}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+/* Stat card */
+.sc{background:var(--card2);border:1px solid var(--border);border-radius:var(--r);padding:18px;position:relative;overflow:hidden;}
+.sc::before{content:'';position:absolute;top:0;right:0;width:60px;height:60px;border-radius:50%;opacity:.06;}
+.sc.blue::before{background:var(--blue);}.sc.green::before{background:var(--green);}.sc.orange::before{background:var(--orange);}.sc.red::before{background:var(--red);}
+.slb{font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;}
+.sv{font-size:1.5rem;font-weight:800;}
+.scc{font-size:.78rem;margin-top:5px;}
+/* Stock mini card */
+.stk{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px;cursor:pointer;transition:.2s;}
+.stk:hover{border-color:var(--blue);transform:translateY(-2px);box-shadow:0 6px 24px rgba(0,0,0,.35);}
+/* Colors */
+.pos{color:var(--green);}.neg{color:var(--red);}.neut{color:var(--sub);}
+/* Badges */
+.badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:.7rem;font-weight:600;}
+.bb{background:rgba(59,130,246,.14);color:var(--blue);}
+.bg{background:rgba(16,185,129,.14);color:var(--green);}
+.br{background:rgba(239,68,68,.14);color:var(--red);}
+.bo{background:rgba(245,158,11,.14);color:var(--orange);}
+.bpu{background:rgba(139,92,246,.14);color:var(--purple);}
+.bt{background:rgba(6,182,212,.14);color:var(--teal);}
+/* Signal */
+.sig{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;font-size:.73rem;font-weight:700;border:1px solid;}
+.ssb{background:rgba(16,185,129,.1);color:var(--green);border-color:rgba(16,185,129,.3);}
+.sb{background:rgba(6,182,212,.1);color:var(--teal);border-color:rgba(6,182,212,.3);}
+.sh{background:rgba(245,158,11,.1);color:var(--orange);border-color:rgba(245,158,11,.3);}
+.sc2{background:rgba(239,68,68,.1);color:var(--red);border-color:rgba(239,68,68,.3);}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;border-radius:var(--rs);border:none;font-size:.85rem;font-weight:600;cursor:pointer;transition:.15s;font-family:inherit;}
+.btn-primary{background:var(--blue);color:#fff;}.btn-primary:hover{background:var(--blue2);}
+.btn-success{background:var(--green);color:#fff;}.btn-success:hover{background:#059669;}
+.btn-danger{background:var(--red);color:#fff;}.btn-danger:hover{background:#dc2626;}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--sub);}.btn-ghost:hover{border-color:var(--blue);color:var(--blue);}
+.btn-google{background:#fff;color:#1f1f1f;border:1px solid #ddd;gap:10px;}.btn-google:hover{background:#f5f5f5;box-shadow:0 1px 4px rgba(0,0,0,.2);}
+.btn-sm{padding:6px 13px;font-size:.78rem;}
+.btn:disabled{opacity:.5;cursor:not-allowed;}
+/* Form */
+.fg{margin-bottom:14px;}
+.fl{display:block;font-size:.8rem;color:var(--sub);margin-bottom:5px;font-weight:500;}
+.fi{width:100%;padding:10px 13px;background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);color:var(--text);font-size:.875rem;outline:none;transition:.2s;font-family:inherit;}
+.fi:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.1);}
+/* Auth */
+.auth-wrap{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 25% 40%,rgba(59,130,246,.07) 0%,transparent 55%),radial-gradient(ellipse at 75% 70%,rgba(139,92,246,.05) 0%,transparent 55%),var(--bg);}
+.auth-card{width:100%;max-width:430px;padding:40px;background:var(--card);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 80px rgba(0,0,0,.5);}
+.auth-logo{width:48px;height:48px;background:linear-gradient(135deg,var(--blue),var(--purple));border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.4rem;margin-bottom:20px;}
+.auth-title{font-size:1.4rem;font-weight:800;margin-bottom:6px;}
+.auth-sub{color:var(--sub);font-size:.875rem;margin-bottom:24px;}
+.divider{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--mute);font-size:.78rem;}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border);}
+.alert{padding:11px 14px;border-radius:var(--rs);font-size:.84rem;margin-bottom:12px;}
+.alert-err{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);color:#fca5a5;}
+.alert-ok{background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);color:#6ee7b7;}
+/* OTP */
+.otp-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:8px 0 4px;}
+.otp-box{width:100%;aspect-ratio:1;text-align:center;font-size:1.4rem;font-weight:800;background:var(--card2);border:2px solid var(--border);border-radius:var(--rs);color:var(--text);outline:none;transition:.2s;}
+.otp-box:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.1);}
+.otp-box.filled{border-color:var(--blue);}
+/* Tables */
+table{width:100%;border-collapse:collapse;}
+th{text-align:left;padding:11px 14px;background:var(--card2);color:var(--mute);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;font-weight:600;}
+td{padding:13px 14px;border-bottom:1px solid rgba(255,255,255,.04);font-size:.85rem;}
+tr:hover td{background:rgba(255,255,255,.02);}
+tr:last-child td{border-bottom:none;}
+/* News */
+.nc{padding:13px;background:var(--card2);border-radius:var(--rs);margin-bottom:8px;border-left:3px solid var(--border);}
+.nc.up{border-left-color:var(--green);}
+.nc.dn{border-left-color:var(--red);}
+.nc:last-child{margin-bottom:0;}
+.nh{font-size:.875rem;font-weight:600;line-height:1.45;margin-bottom:4px;}
+.ns{font-size:.78rem;color:var(--sub);line-height:1.45;}
+.nt{font-size:.7rem;color:var(--mute);margin-top:5px;}
+/* Score bar */
+.sbar{height:5px;background:var(--border);border-radius:999px;overflow:hidden;margin-top:5px;}
+.sfill{height:100%;border-radius:999px;}
+/* Chat */
+.cw{display:flex;flex-direction:column;height:calc(100vh - 240px);}
+.cm{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
+.msg{max-width:76%;}
+.msg.user{align-self:flex-end;}
+.msg.ai{align-self:flex-start;}
+.cb{padding:12px 16px;border-radius:14px;font-size:.875rem;line-height:1.7;}
+.msg.user .cb{background:linear-gradient(135deg,var(--blue),var(--blue2));color:#fff;border-bottom-right-radius:3px;}
+.msg.ai  .cb{background:var(--card2);border:1px solid var(--border);border-bottom-left-radius:3px;white-space:pre-wrap;}
+.ci{display:flex;gap:10px;padding:14px;background:var(--card2);border-top:1px solid var(--border);border-radius:0 0 var(--r) var(--r);}
+.ci input{flex:1;}
+.disc{font-size:.72rem;color:var(--mute);background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.15);border-radius:var(--rs);padding:9px 12px;margin-top:12px;line-height:1.5;}
+.pill{padding:6px 12px;background:var(--card2);border:1px solid var(--border);border-radius:999px;font-size:.74rem;color:var(--sub);cursor:pointer;transition:.15s;font-size:.8rem;}
+.pill:hover{border-color:var(--blue);color:var(--blue);}
+/* Live dot */
+.ld{width:7px;height:7px;background:var(--green);border-radius:50%;display:inline-block;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+/* Spinner */
+.spin{width:34px;height:34px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .75s linear infinite;margin:48px auto;}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Toast */
+.toast{position:fixed;bottom:28px;right:28px;z-index:9999;padding:13px 20px;border-radius:var(--rs);font-size:.875rem;font-weight:600;max-width:340px;animation:toastin .3s ease;backdrop-filter:blur(8px);}
+@keyframes toastin{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+/* Stock detail two-col */
+.tcol{display:grid;grid-template-columns:1fr 310px;gap:20px;}
+/* Chart panel */
+.chart-panel{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:18px 18px 6px;}
+.chart-tabs{display:flex;gap:4px;margin-bottom:14px;}
+.ctab{padding:5px 12px;border-radius:var(--rs);font-size:.78rem;font-weight:600;cursor:pointer;color:var(--sub);background:transparent;border:none;font-family:inherit;}
+.ctab.active{background:rgba(59,130,246,.14);color:var(--blue);}
+/* Page header */
+.phdr{margin-bottom:24px;}
+.ptitle{font-size:1.5rem;font-weight:800;}
+.psub{color:var(--sub);font-size:.875rem;margin-top:4px;}
+/* Scrollbar fix */
+.overflow-auto{overflow-x:auto;}
+@media(max-width:900px){.sidebar{display:none}.content{margin-left:0;padding:16px}.g4,.g3,.g2{grid-template-columns:1fr}.tcol{grid-template-columns:1fr}.sw input,.sw input:focus{width:180px}}
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="nav" id="navbar" style="display:none">
+  <a class="brand" onclick="goPage('dashboard')">
+    <div class="brand-icon">📈</div>
+    StockAI
+    <span class="brand-tag">NSE · BSE</span>
+  </a>
+  <div class="nright">
+    <div class="sw" id="searchWrap">
+      <svg class="si" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="searchInput" placeholder="Search stocks, sectors..." autocomplete="off" spellcheck="false">
+      <div class="sdrop" id="searchDrop"></div>
+    </div>
+    <span id="userLabel" style="font-size:.82rem;color:var(--sub);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    <button class="btn btn-ghost btn-sm" onclick="logout()">Sign out</button>
+  </div>
+</nav>
+
+<!-- AUTH -->
+<div id="authSection" style="display:none">
+  <!-- Login -->
+  <div class="auth-wrap" id="loginPage">
+    <div class="auth-card">
+      <div class="auth-logo">📈</div>
+      <h1 class="auth-title">Sign in to StockAI</h1>
+      <p class="auth-sub">Indian market intelligence, powered by AI</p>
+      <div class="alert alert-err" id="loginErr" style="display:none"></div>
+      <button class="btn btn-google" style="width:100%;justify-content:center" onclick="googleSignIn()">
+        <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        Continue with Google
+      </button>
+      <div class="divider">or sign in with email</div>
+      <div class="fg"><label class="fl">Email address</label><input class="fi" id="loginEmail" type="email" placeholder="you@example.com" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <div class="fg"><label class="fl">Password</label><input class="fi" id="loginPw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" id="loginBtn" onclick="doLogin()">Sign In</button>
+      <p style="text-align:center;margin-top:16px;font-size:.875rem;color:var(--sub)">No account? <a href="#" onclick="showReg();return false;" style="color:var(--blue);font-weight:500">Create one</a></p>
+    </div>
+  </div>
+
+  <!-- Register -->
+  <div class="auth-wrap" id="regPage" style="display:none">
+    <div class="auth-card">
+      <div class="auth-logo">🚀</div>
+      <h1 class="auth-title">Create your account</h1>
+      <p class="auth-sub">Start with ₹1,00,000 virtual trading capital</p>
+      <div class="alert alert-err" id="regErr" style="display:none"></div>
+      <button class="btn btn-google" style="width:100%;justify-content:center" onclick="googleSignIn()">
+        <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        Continue with Google
+      </button>
+      <div class="divider">or sign up with email</div>
+      <div class="fg"><label class="fl">Full name</label><input class="fi" id="regName" placeholder="Raj Sharma"></div>
+      <div class="fg"><label class="fl">Email address</label><input class="fi" id="regEmail" type="email" placeholder="raj@example.com"></div>
+      <div class="fg"><label class="fl">Password <span style="color:var(--mute)">(min 8 characters)</span></label><input class="fi" id="regPw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')sendOtp()"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" id="regBtn" onclick="sendOtp()">Send Verification Code</button>
+      <p style="text-align:center;margin-top:16px;font-size:.875rem;color:var(--sub)">Already have an account? <a href="#" onclick="showLogin();return false;" style="color:var(--blue);font-weight:500">Sign in</a></p>
+    </div>
+  </div>
+
+  <!-- OTP -->
+  <div class="auth-wrap" id="otpPage" style="display:none">
+    <div class="auth-card">
+      <div class="auth-logo">✉️</div>
+      <h1 class="auth-title">Check your email</h1>
+      <p class="auth-sub" id="otpSub">Enter the 6-digit code we sent you</p>
+      <div class="alert alert-err" id="otpErr" style="display:none"></div>
+      <div id="otpConsoleHint" style="display:none;padding:11px 14px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:var(--rs);font-size:.82rem;color:var(--sub);margin-bottom:14px;">
+        No email service configured — your code is: <strong id="otpConsoleVal" style="font-family:monospace;color:var(--orange);font-size:1rem;letter-spacing:3px"></strong>
+      </div>
+      <div class="fg">
+        <label class="fl">Verification code</label>
+        <div class="otp-grid" id="otpGrid">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,0)" onkeydown="ok(event,0)">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,1)" onkeydown="ok(event,1)">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,2)" onkeydown="ok(event,2)">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,3)" onkeydown="ok(event,3)">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,4)" onkeydown="ok(event,4)">
+          <input class="otp-box" maxlength="1" inputmode="numeric" oninput="ob(this,5)" onkeydown="ok(event,5)">
+        </div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" id="verifyBtn" onclick="verifyOtp()">Verify & Create Account</button>
+      <p style="text-align:center;margin-top:14px;font-size:.82rem;color:var(--sub)">
+        Didn't receive it? <a href="#" onclick="resendOtp();return false;" style="color:var(--blue)">Resend code</a>
+        &nbsp;·&nbsp;
+        <a href="#" onclick="showReg();return false;" style="color:var(--blue)">Change email</a>
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appSection" style="display:none">
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="slbl">Menu</div>
+      <div class="ni active" id="nav-dashboard" onclick="goPage('dashboard')"><span class="icon">🏠</span>Dashboard</div>
+      <div class="ni" id="nav-signals" onclick="goPage('signals')"><span class="icon">📊</span>Buy Signals</div>
+      <div class="ni" id="nav-watchlist" onclick="goPage('watchlist')"><span class="icon">⭐</span>Watchlist</div>
+      <div class="ni" id="nav-portfolio" onclick="goPage('portfolio')"><span class="icon">💼</span>Portfolio</div>
+      <div class="ni" id="nav-aichat" onclick="goPage('aichat')"><span class="icon">🤖</span>AI Assistant</div>
+      <div class="ni" id="nav-settings" onclick="goPage('settings')"><span class="icon">⚙️</span>Settings</div>
+      <div class="slbl" style="margin-top:8px">Market</div>
+      <div style="padding:8px 12px;display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--mute)"><span class="ld"></span>NSE / BSE Live</div>
+      <div style="margin-top:auto;padding:12px 13px;font-size:.7rem;color:var(--mute);line-height:1.5;border-top:1px solid var(--border)">⚠️ Virtual trading only. Not financial advice.</div>
+    </aside>
+    <main class="content">
+
+      <!-- DASHBOARD -->
+      <div class="page on" id="page-dashboard">
+        <div class="phdr" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
+          <div><h1 class="ptitle" id="greeting">Welcome back</h1><p class="psub" id="greetSub">Indian market intelligence</p></div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="display:flex;align-items:center;gap:6px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.2);border-radius:999px;padding:4px 10px;font-size:.72rem;color:var(--green)"><span class="ld"></span>Live feed</span>
+            <button class="btn btn-sm" style="background:rgba(59,130,246,.12);color:var(--blue);border:1px solid rgba(59,130,246,.2)" onclick="goPage('signals')">📊 Buy Signals</button>
+          </div>
+        </div>
+        <!-- Index bar -->
+        <div class="g4" style="margin-bottom:20px">
+          <div class="sc blue"><div class="slb">NIFTY 50</div><div class="sv pos" id="idx-nifty">22,147.90</div><div class="scc pos">▲ +0.82% today</div></div>
+          <div class="sc green"><div class="slb">SENSEX</div><div class="sv pos">73,088.33</div><div class="scc pos">▲ +0.79% today</div></div>
+          <div class="sc orange"><div class="slb">BANK NIFTY</div><div class="sv neg">47,532.15</div><div class="scc neg">▼ -0.14% today</div></div>
+          <div class="sc"><div class="slb">India VIX</div><div class="sv neut">14.23</div><div class="scc neg">▼ -2.10%</div></div>
+        </div>
+        <div class="g2">
+          <div class="card"><div class="chdr"><h2 class="ct">🟢 Top Gainers</h2><span class="badge bb">NSE · BSE</span></div><div id="gainers"><div class="spin"></div></div></div>
+          <div class="card"><div class="chdr"><h2 class="ct">🔴 Top Losers</h2><span class="badge br">NSE · BSE</span></div><div id="losers"><div class="spin"></div></div></div>
+        </div>
+      </div>
+
+      <!-- BUY SIGNALS -->
+      <div class="page" id="page-signals">
+        <div class="phdr"><h1 class="ptitle">📊 Buy Signals</h1><p class="psub">AI-scored opportunities based on news sentiment, momentum & fundamentals</p></div>
+        <div class="disc" style="margin-bottom:20px">⚠️ Signals are generated from news sentiment and technical data. Always do your own research before investing. Past performance is not indicative of future results.</div>
+        <div id="signalsContent"><div class="spin"></div></div>
+      </div>
+
+      <!-- STOCK DETAIL -->
+      <div class="page" id="page-stock">
+        <div id="stockContent"><div class="spin"></div></div>
+      </div>
+
+      <!-- WATCHLIST -->
+      <div class="page" id="page-watchlist">
+        <div class="phdr"><h1 class="ptitle">⭐ Watchlist</h1><p class="psub" id="watchSub">Your tracked stocks</p></div>
+        <div class="card"><div id="watchTable"><div class="spin"></div></div></div>
+      </div>
+
+      <!-- PORTFOLIO -->
+      <div class="page" id="page-portfolio">
+        <div class="phdr"><h1 class="ptitle">💼 Portfolio</h1><p class="psub">Virtual trading — ₹1,00,000 starting capital</p></div>
+        <div id="pfContent"><div class="spin"></div></div>
+      </div>
+
+      <!-- AI CHAT -->
+      <div class="page" id="page-aichat">
+        <div class="phdr" style="display:flex;justify-content:space-between;align-items:center">
+          <div><h1 class="ptitle">🤖 AI Assistant</h1><p class="psub">Powered by Claude — Indian Market Specialist</p></div>
+          <button class="btn btn-ghost btn-sm" onclick="clearChat()">Clear chat</button>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="cw">
+            <div class="cm" id="chatMsgs"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:7px;padding:10px 14px 4px;border-top:1px solid var(--border)" id="chatPills"></div>
+            <div class="ci"><input class="fi" id="chatInput" placeholder="Ask about Indian stocks, sectors, investing strategies..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"><button class="btn btn-primary btn-sm" id="sendBtn" onclick="sendChat()">Send</button></div>
+          </div>
+        </div>
+        <div class="disc">AI responses are for educational purposes only and do not constitute financial advice. Consult a SEBI-registered advisor before making investment decisions.</div>
+      </div>
+
+      <!-- SETTINGS -->
+      <div class="page" id="page-settings">
+        <div class="phdr"><h1 class="ptitle">⚙️ Settings</h1><p class="psub">Configure integrations and preferences</p></div>
+        <div style="display:grid;gap:18px;max-width:600px">
+          <!-- Claude AI -->
+          <div class="card">
+            <div class="chdr" style="margin-bottom:14px"><h2 class="ct">🤖 Claude AI</h2><div id="aiStatus"></div></div>
+            <div class="fg"><label class="fl">API Key</label><input class="fi" id="apiKeyInput" type="password" placeholder="sk-ant-api03-..." autocomplete="off"></div>
+            <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" onclick="saveApiKey()" id="saveKeyBtn">Save Key</button><button class="btn btn-ghost btn-sm" onclick="clearApiKey()">Clear</button></div>
+            <div id="keyMsg" style="margin-top:12px;display:none"></div>
+            <p style="margin-top:14px;font-size:.78rem;color:var(--mute)">Get a free key at <a href="https://console.anthropic.com" target="_blank" style="color:var(--blue)">console.anthropic.com</a></p>
+          </div>
+          <!-- Email OTP -->
+          <div class="card">
+            <div class="chdr" style="margin-bottom:14px"><h2 class="ct">✉️ Email OTP (Resend)</h2><div id="emailStatus"></div></div>
+            <p style="font-size:.83rem;color:var(--sub);line-height:1.6;margin-bottom:14px">
+              Add your <a href="https://resend.com" target="_blank" style="color:var(--blue)">Resend</a> API key to send real verification codes to users.
+              Free plan: 100 emails/day. Without it, OTP is shown in server console only.
+            </p>
+            <div class="fg"><label class="fl">Resend API Key</label><input class="fi" id="resendKeyInput" type="password" placeholder="re_xxxxxxxxxxxx" autocomplete="off"></div>
+            <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn btn-primary btn-sm" id="saveResendBtn" onclick="saveResendKey()">Save Key</button><button class="btn btn-ghost btn-sm" onclick="clearResendKey()">Clear</button></div>
+            <div id="resendMsg" style="display:none"></div>
+            <p style="font-size:.78rem;color:var(--mute)">Get a free key at <a href="https://resend.com/api-keys" target="_blank" style="color:var(--blue)">resend.com/api-keys</a></p>
+          </div>
+          <!-- Google OAuth -->
+          <div class="card">
+            <div class="chdr" style="margin-bottom:12px"><h2 class="ct">🔑 Google Sign-In</h2><div id="googleStatus"></div></div>
+            <p style="font-size:.84rem;color:var(--sub);line-height:1.6;margin-bottom:10px">Enable Google OAuth by creating credentials at <a href="https://console.cloud.google.com" target="_blank" style="color:var(--blue)">Google Cloud Console</a>. Set redirect URI to <code style="background:var(--card2);padding:2px 6px;border-radius:4px">/api/auth/google/callback</code>.</p>
+            <code style="display:block;background:var(--card2);border-radius:var(--rs);padding:10px 14px;font-size:.8rem;color:var(--sub)">GOOGLE_CLIENT_ID=xxx GOOGLE_CLIENT_SECRET=yyy node server.js</code>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+// 5-day session: check stored expiry before restoring token
+var token = '';
+var user  = null;
+(function restoreSession() {
+  try {
+    var expiry = parseInt(localStorage.getItem('sa_expiry') || '0');
+    if (expiry && Date.now() < expiry) {
+      token = localStorage.getItem('sa_token') || '';
+      user  = JSON.parse(localStorage.getItem('sa_user') || 'null');
+    } else {
+      // Expired or not set — clear everything
+      localStorage.removeItem('sa_token');
+      localStorage.removeItem('sa_user');
+      localStorage.removeItem('sa_expiry');
+    }
+  } catch(e) {
+    localStorage.removeItem('sa_token');
+    localStorage.removeItem('sa_user');
+    localStorage.removeItem('sa_expiry');
+  }
+})();
+var chatHistory = [], refreshTimer = null, priceChart = null, curSym = null, tradeType = 'BUY';
+var pendingEmail = '';
+var searchReady  = false;
+
+// ─── API ──────────────────────────────────────────────────────────────────────
+async function api(method, url, body) {
+  // Prepend server URL for Android app (relative paths work for web, full URL for APK)
+  var fullUrl = (window.SERVER_URL && !url.startsWith('http')) ? window.SERVER_URL + url : url;
+  var opts = { method:method, headers:{'Content-Type':'application/json'} };
+  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
+  if (body)  opts.body = JSON.stringify(body);
+  try {
+    var r = await fetch(fullUrl, opts);
+    var j = await r.json().catch(function(){ return {}; });
+    if (!r.ok) throw new Error(j.message || 'Request failed');
+    return j;
+  } catch(e) {
+    // Show server config screen if connection fails
+    if (e.message.includes('fetch') || e.message.includes('network') || e.message.includes('Failed')) {
+      showServerConfig();
+    }
+    throw e;
+  }
+}
+
+// ─── Google OAuth: redirect ───────────────────────────────────────────────────
+function googleSignIn() { window.location.href = '/api/auth/google'; }
+
+// ── Session boot — no flash of login page ────────────────────────────────────
+// Everything starts hidden (authSection has display:none in HTML).
+// If valid local session: boot immediately, then silently validate in background.
+// If no session: show login.
+(function checkOAuth() {
+  var params = new URLSearchParams(window.location.search);
+  var oauthStr = params.get('oauth');
+  var errStr   = params.get('error');
+
+  // Handle Google OAuth callback
+  if (oauthStr) {
+    try {
+      var d = JSON.parse(decodeURIComponent(oauthStr));
+      window.history.replaceState({}, '', '/');
+      authSuccess(d);
+      return;
+    } catch(e) {}
+  }
+  if (errStr) {
+    window.history.replaceState({}, '', '/');
+    showLogin();
+    if (!token || !user) {
+      var el = document.getElementById('loginErr');
+      if (el) { el.textContent = 'Google sign-in failed: ' + decodeURIComponent(errStr); el.style.display = 'block'; }
+    }
+    return;
+  }
+
+  // Check local session validity
+  var expiry = parseInt(localStorage.getItem('sa_expiry') || '0');
+  var localValid = token && user && expiry && Date.now() < expiry;
+
+  if (localValid) {
+    // ✅ Valid local session → show app IMMEDIATELY, no waiting, no flash
+    bootApp();
+
+    // Silently validate with server in background (non-blocking)
+    // Only used to refresh the token info, NOT to gate the UI
+    fetch('/api/auth/validate', { headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function(r) {
+        if (!r.ok) {
+          // Server says token bad AND local expiry passed → clear session
+          var freshExpiry = parseInt(localStorage.getItem('sa_expiry') || '0');
+          if (!freshExpiry || Date.now() >= freshExpiry) {
+            localStorage.removeItem('sa_token');
+            localStorage.removeItem('sa_user');
+            localStorage.removeItem('sa_expiry');
+            token = ''; user = null;
+            D('appSection', 'none');
+            D('navbar', 'none');
+            showLogin();
+          }
+          // If local expiry still valid, keep app running
+        }
+      })
+      .catch(function() {
+        // Server unreachable — keep running with local session
+      });
+  } else {
+    // No valid session → show login page
+    showLogin();
+  }
+})();
+
+// Setup search — retry until nav elements actually exist in DOM
+function tryInitSearch() {
+  var inp = document.getElementById('searchInput');
+  if (!inp) { setTimeout(tryInitSearch, 150); return; }
+  setupSearch();
+}
+document.addEventListener('DOMContentLoaded', function() { setTimeout(tryInitSearch, 80); });
+if (document.readyState !== 'loading') setTimeout(tryInitSearch, 80);
+
+// ─── Auth pages ───────────────────────────────────────────────────────────────
+function showLogin() {
+  D('authSection','block');
+  D('appSection','none');
+  D('navbar','none');
+  D('loginPage','grid');
+  D('regPage','none');
+  D('otpPage','none');
+}
+function showReg()   { D('loginPage','none'); D('regPage','grid'); D('otpPage','none'); }
+function showOtp()   { D('loginPage','none'); D('regPage','none'); D('otpPage','grid'); }
+function D(id, v) { var e = document.getElementById(id); if(e) e.style.display = v; }
+
+async function doLogin() {
+  var e=document.getElementById('loginEmail').value.trim(), p=document.getElementById('loginPw').value;
+  var btn=document.getElementById('loginBtn'), err=document.getElementById('loginErr');
+  if(!e||!p){err.textContent='Please enter your email and password';err.style.display='block';return;}
+  btn.disabled=true; btn.textContent='Signing in…'; err.style.display='none';
+  try { authSuccess(await api('POST','/api/auth/login',{email:e,password:p})); }
+  catch(ex) { err.textContent=ex.message; err.style.display='block'; }
+  finally { btn.disabled=false; btn.textContent='Sign In'; }
+}
+
+async function sendOtp() {
+  var name=document.getElementById('regName').value.trim();
+  var email=document.getElementById('regEmail').value.trim();
+  var pw=document.getElementById('regPw').value;
+  var btn=document.getElementById('regBtn'), err=document.getElementById('regErr');
+  if(!name||!email||!pw){err.textContent='All fields are required';err.style.display='block';return;}
+  if(pw.length<8){err.textContent='Password must be at least 8 characters';err.style.display='block';return;}
+  btn.disabled=true; btn.textContent='Sending…'; err.style.display='none';
+  try {
+    var d = await api('POST','/api/auth/send-otp',{name:name,email:email,password:pw});
+    pendingEmail = email;
+    document.getElementById('otpSub').textContent = 'We sent a 6-digit code to ' + email;
+    var hint = document.getElementById('otpConsoleHint');
+    if (d._devOtp) { document.getElementById('otpConsoleVal').textContent = d._devOtp; hint.style.display='block'; }
+    else { hint.style.display='none'; }
+    showOtp();
+    setTimeout(function(){ var b=document.querySelectorAll('.otp-box'); if(b[0]) b[0].focus(); },150);
+  } catch(ex) { err.textContent=ex.message; err.style.display='block'; }
+  finally { btn.disabled=false; btn.textContent='Send Verification Code'; }
+}
+
+async function resendOtp() {
+  var name=document.getElementById('regName').value.trim();
+  var email=pendingEmail||document.getElementById('regEmail').value.trim();
+  var pw=document.getElementById('regPw').value;
+  if(!email){showReg();return;}
+  try {
+    var d=await api('POST','/api/auth/resend-otp',{email:email,name:name,password:pw});
+    if(d._devOtp){document.getElementById('otpConsoleVal').textContent=d._devOtp;document.getElementById('otpConsoleHint').style.display='block';}
+    toast('New code sent to '+email,'ok');
+    document.querySelectorAll('.otp-box').forEach(function(b){b.value='';b.classList.remove('filled');});
+    document.querySelectorAll('.otp-box')[0].focus();
+  } catch(ex){toast(ex.message,'err');}
+}
+
+async function verifyOtp() {
+  var boxes=document.querySelectorAll('.otp-box');
+  var otp=Array.from(boxes).map(function(b){return b.value;}).join('');
+  var btn=document.getElementById('verifyBtn'), err=document.getElementById('otpErr');
+  if(otp.length!==6){err.textContent='Please enter all 6 digits of the code';err.style.display='block';return;}
+  btn.disabled=true; btn.textContent='Verifying…'; err.style.display='none';
+  try { authSuccess(await api('POST','/api/auth/verify-otp',{email:pendingEmail,otp:otp})); }
+  catch(ex) { err.textContent=ex.message; err.style.display='block'; boxes.forEach(function(b){b.value='';b.classList.remove('filled');}); boxes[0].focus(); }
+  finally { btn.disabled=false; btn.textContent='Verify & Create Account'; }
+}
+
+function ob(el, idx) {
+  el.value=el.value.replace(/\D/g,'');
+  el.classList.toggle('filled', !!el.value);
+  if(el.value&&idx<5){document.querySelectorAll('.otp-box')[idx+1].focus();}
+  if(idx===5){var otp=Array.from(document.querySelectorAll('.otp-box')).map(function(b){return b.value;}).join('');if(otp.length===6)verifyOtp();}
+}
+function ok(e,idx){if(e.key==='Backspace'&&!e.target.value&&idx>0){var b=document.querySelectorAll('.otp-box');b[idx-1].focus();b[idx-1].value='';b[idx-1].classList.remove('filled');}}
+
+function authSuccess(d) {
+  token=d.accessToken; user=d;
+  var expiry = Date.now() + 432000000; // 5 days
+  localStorage.setItem('sa_token',  token);
+  localStorage.setItem('sa_user',   JSON.stringify(d));
+  localStorage.setItem('sa_expiry', String(expiry));
+  D('authSection','none'); D('appSection','block'); D('navbar','flex');
+  bootApp();
+}
+function logout() {
+  token=''; user=null;
+  localStorage.removeItem('sa_token'); localStorage.removeItem('sa_user'); localStorage.removeItem('sa_expiry');
+  clearInterval(refreshTimer);
+  D('appSection','none');
+  D('navbar','none');
+  showLogin();
+}
+
+// ─── App boot ─────────────────────────────────────────────────────────────────
+function bootApp() {
+  D('authSection','none');
+  D('appSection','block');
+  D('navbar','flex');
+  var h=new Date().getHours();
+  var g=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+  document.getElementById('greeting').textContent = g + (user&&user.name?', '+user.name.split(' ')[0]:'');
+  document.getElementById('greetSub').textContent = 'Here\'s what\'s moving in Indian markets today';
+  document.getElementById('userLabel').textContent = user ? user.name : '';
+  tryInitSearch();   // re-run since navbar just became visible
+  loadDashboard(); initChat();
+  refreshTimer = setInterval(refreshLive, 5000);
+  api('GET','/api/settings/status').then(function(s){
+    var aiEl=document.getElementById('aiStatus'); if(aiEl)aiEl.innerHTML=s.claude?'<span class="badge bg">Connected</span>':'<span class="badge br">Not set</span>';
+    var emEl=document.getElementById('emailStatus'); if(emEl)emEl.innerHTML=s.resend?'<span class="badge bg">Configured</span>':'<span class="badge bo">Console mode</span>';
+    var goEl=document.getElementById('googleStatus'); if(goEl)goEl.innerHTML=s.google?'<span class="badge bg">Configured</span>':'<span class="badge br">Not set</span>';
+  }).catch(function(){});
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function goPage(page) {
+  document.querySelectorAll('.page').forEach(function(p){p.classList.remove('on');});
+  document.querySelectorAll('.ni').forEach(function(n){n.classList.remove('active');});
+  var pg=document.getElementById('page-'+page); if(pg)pg.classList.add('on');
+  var nav=document.getElementById('nav-'+page); if(nav)nav.classList.add('active');
+  // Scroll to top without animation so it's instant and invisible
+  var content = document.querySelector('.content');
+  if (content) content.scrollTop = 0;
+  if (page==='watchlist')loadWatchlist();
+  if (page==='portfolio')loadPortfolio();
+  if (page==='signals')  loadSignals();
+  if (page==='settings') loadSettings();
+}
+
+// ─── Search ───────────────────────────────────────────────────────────────────
+function setupSearch() {
+  // Move searchReady = true ONLY after confirming elements exist
+  var inp  = document.getElementById('searchInput');
+  var drop = document.getElementById('searchDrop');
+  var wrap = document.getElementById('searchWrap');
+  if (!inp || !drop) return; // elements not ready yet — will retry
+  if (searchReady) return;   // already initialized
+  searchReady = true;
+
+  var timer = null;
+
+  // Expose globally so onclick string in dynamic HTML can call it reliably
+  window._goStock = function(sym) {
+    inp.value = '';
+    drop.style.display = 'none';
+    selectStock(sym);
+  };
+
+  inp.addEventListener('input', function() {
+    clearTimeout(timer);
+    var q = inp.value.trim();
+    if (!q) { drop.style.display = 'none'; return; }
+    timer = setTimeout(function() { runSearch(q); }, 260);
+  });
+
+  // Keyboard navigation
+  inp.addEventListener('keydown', function(e) {
+    var items = Array.from(drop.querySelectorAll('.sitem'));
+    var cur   = items.findIndex(function(el) { return el.classList.contains('khov'); });
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (cur >= 0) items[cur].classList.remove('khov');
+      var ni = (cur + 1) % items.length;
+      if (items[ni]) { items[ni].classList.add('khov'); items[ni].scrollIntoView({block:'nearest'}); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (cur >= 0) items[cur].classList.remove('khov');
+      var pi = (cur - 1 + items.length) % items.length;
+      if (items[pi]) { items[pi].classList.add('khov'); items[pi].scrollIntoView({block:'nearest'}); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      var h = drop.querySelector('.sitem.khov');
+      if (!h && items.length === 1) h = items[0];
+      if (h) h.click();
+    } else if (e.key === 'Escape') {
+      drop.style.display = 'none'; inp.value = ''; inp.blur();
+    }
+  });
+
+  // Re-show on focus if has content
+  inp.addEventListener('focus', function() {
+    if (inp.value.trim() && drop.children.length) drop.style.display = 'block';
+  });
+
+  // Close on outside click
+  document.addEventListener('click', function(e) {
+    if (wrap && !wrap.contains(e.target)) drop.style.display = 'none';
+  });
+
+  async function runSearch(q) {
+    try {
+      var d = await api('GET', '/api/stocks/search?query=' + encodeURIComponent(q));
+      var items = (d.content || []).slice(0, 9);
+      if (!items.length) {
+        drop.innerHTML = '<div style="padding:13px 15px;font-size:.84rem;color:var(--mute)">No results for &ldquo;' + q + '&rdquo;</div>';
+        drop.style.display = 'block';
+        return;
+      }
+      // Use window._goStock in onclick — most reliable cross-browser approach
+      // Avoids blur-before-click race condition that breaks addEventListener approach
+      drop.innerHTML = items.map(function(s) {
+        var p  = (s.currentPrice || s.price || 0).toFixed(2);
+        var c  = s.changePercent || s.chg || 0;
+        var up = c >= 0;
+        return '<div class="sitem" onclick="window._goStock(\'' + s.symbol + '\')">' +
+          '<div style="min-width:0">' +
+          '<div style="font-weight:700;color:var(--blue);font-size:.9rem">' + s.symbol + '</div>' +
+          '<div style="font-size:.73rem;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + s.name + '</div></div>' +
+          '<div style="text-align:right;flex-shrink:0;padding-left:12px">' +
+          '<div style="font-weight:700;font-size:.9rem">&#x20B9;' + p + '</div>' +
+          '<div class="' + (up ? 'pos' : 'neg') + '" style="font-size:.74rem">' + (up ? '&#x25B2;' : '&#x25BC;') + ' ' + Math.abs(c).toFixed(2) + '%</div></div></div>';
+      }).join('');
+      drop.style.display = 'block';
+    } catch(e) {
+      drop.innerHTML = '<div style="padding:13px 15px;font-size:.84rem;color:var(--red)">Search error — try again</div>';
+      drop.style.display = 'block';
+    }
+  }
+}
+
+
+function selectStock(sym) {
+  curSym = sym;
+  // Scroll to top BEFORE switching page so it doesn't jump mid-render
+  document.querySelector('.content') && (document.querySelector('.content').scrollTop = 0);
+  window.scrollTo(0, 0);
+  goPage('stock');
+  loadStock(sym);
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+function miniCard(s) {
+  var p=s.currentPrice||s.price||0; var c=s.changePercent||s.chg||0; var up=c>=0;
+  return '<div class="stk" onclick="selectStock(\''+s.symbol+'\')">'+
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start">'+
+    '<div><div style="font-weight:700;font-size:.9rem;color:var(--blue)">'+s.symbol+'</div>'+
+    '<div style="font-size:.73rem;color:var(--mute);margin-top:1px">'+s.name+'</div></div>'+
+    '<span class="badge '+(up?'bg':'br')+'">'+s.market+'</span></div>'+
+    '<div style="font-size:1.1rem;font-weight:800;margin-top:10px">₹'+p.toFixed(2)+'</div>'+
+    '<div class="'+(up?'pos':'neg')+'" style="font-size:.78rem;margin-top:3px">'+(up?'▲':'▼')+' '+Math.abs(c).toFixed(2)+'% today</div></div>';
+}
+async function loadDashboard(){
+  try{
+    var g=await api('GET','/api/stocks/market/gainers');
+    var l=await api('GET','/api/stocks/market/losers');
+    document.getElementById('gainers').innerHTML='<div style="display:grid;gap:10px">'+g.slice(0,6).map(miniCard).join('')+'</div>';
+    document.getElementById('losers').innerHTML='<div style="display:grid;gap:10px">'+l.slice(0,6).map(miniCard).join('')+'</div>';
+  }catch(e){document.getElementById('gainers').innerHTML='<p style="color:var(--mute);padding:20px">Failed to load market data</p>';}
+}
+async function refreshLive(){
+  if(!document.getElementById('page-dashboard').classList.contains('on')&&!document.getElementById('page-stock').classList.contains('on'))return;
+  try{
+    if(document.getElementById('page-dashboard').classList.contains('on')){
+      var g=await api('GET','/api/stocks/market/gainers');var l=await api('GET','/api/stocks/market/losers');
+      document.getElementById('gainers').innerHTML='<div style="display:grid;gap:10px">'+g.slice(0,6).map(miniCard).join('')+'</div>';
+      document.getElementById('losers').innerHTML='<div style="display:grid;gap:10px">'+l.slice(0,6).map(miniCard).join('')+'</div>';
+    }
+    if(document.getElementById('page-stock').classList.contains('on')&&curSym){
+      var s=await api('GET','/api/stocks/'+curSym);
+      var pe=document.getElementById('livePx'); var ce=document.getElementById('liveChg');
+      if(pe)pe.textContent='₹'+s.currentPrice.toFixed(2);
+      if(ce){ce.textContent=(s.changePercent>=0?'▲ ':'▼ ')+Math.abs(s.changePercent).toFixed(2)+'%';ce.className=s.changePercent>=0?'pos':'neg';}
+    }
+  }catch(e){}
+}
+
+// ─── Stock Detail ─────────────────────────────────────────────────────────────
+
+// ── Chart state ────────────────────────────────────────────────────────────────
+var curRange = '3M';
+var rawHistory = [];
+var activeChart = 'candle';
+var chartInstances = {};
+
+// ── loadStock ─────────────────────────────────────────────────────────────────
+async function loadStock(sym) {
+  document.getElementById('stockContent').innerHTML='<div class="spin"></div>';
+  try {
+    var s    = await api('GET','/api/stocks/'+sym);
+    var hist = await api('GET','/api/stocks/'+sym+'/history');
+    var news = await api('GET','/api/stocks/'+sym+'/news');
+    var wl   = []; try{wl=await api('GET','/api/watchlist');}catch(e){}
+    var inW  = wl.some(function(w){return(w.symbol||w.stock&&w.stock.symbol)===sym;});
+    var up   = s.changePercent>=0;
+    var sig  = news.signal||{};
+    rawHistory = hist;
+    curRange = '3M';
+    activeChart = 'candle';
+
+    var sigCls=sig.signal==='STRONG BUY'?'ssb':sig.signal==='BUY'?'sb':sig.signal==='HOLD'?'sh':'sc2';
+    var sigTxt=sig.signal||'';
+    var newsHtml=(news.news||[]).map(function(n){return'<div class="nc '+(n.up?'up':'dn')+'"><div class="nh">'+n.h+'</div><div class="ns">'+n.s+'</div><div class="nt">'+n.t+' &nbsp;&middot;&nbsp; <span style="color:'+(n.up?'var(--green)':'var(--red)')+'">'+(n.up?'&uarr; Positive':'&darr; Negative')+'</span></div></div>';}).join('');
+
+    // Lock scroll position before injecting HTML
+  var _sv = window.scrollY || document.documentElement.scrollTop;
+  var _cv = document.querySelector('.content'); var _cs = _cv ? _cv.scrollTop : 0;
+  document.getElementById('stockContent').innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:22px;flex-wrap:wrap;gap:14px">'+
+      '<div><div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:4px">'+
+      '<span style="font-size:1.8rem;font-weight:800">'+sym+'</span>'+
+      '<span class="badge bb">'+s.market+'</span>'+
+      (s.sector?'<span class="badge bpu">'+s.sector+'</span>':'')+
+      (sigTxt?'<span class="sig '+sigCls+'">'+sigTxt+'</span>':'')+
+      '</div><div style="color:var(--sub);font-size:.875rem">'+s.name+'</div></div>'+
+      '<div style="text-align:right"><div id="livePx" style="font-size:2rem;font-weight:800">&#x20B9;'+s.currentPrice.toFixed(2)+'</div>'+
+      '<div id="liveChg" class="'+(up?'pos':'neg')+'" style="font-size:.95rem">'+(up?'&uarr;':'&darr;')+' '+Math.abs(s.changePercent).toFixed(2)+'% today</div></div></div>'+
+      '<div class="tcol">'+
+      '<div style="display:flex;flex-direction:column;gap:18px">'+
+      // Chart panel
+      '<div class="chart-panel">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">'+
+      '<div style="display:flex;gap:4px">'+
+      '<button class="ctab active" id="tab-candle" onclick="showChart(\'candle\')">&#x1F56F; Candlestick</button>'+
+      '<button class="ctab" id="tab-line"   onclick="showChart(\'line\')"  >&#x1F4C8; Line+MA</button>'+
+      '<button class="ctab" id="tab-volume" onclick="showChart(\'volume\')">&#x1F4CA; Volume</button>'+
+      '</div>'+
+      '<div style="display:flex;gap:4px">'+
+      ['1M','3M','6M','1Y'].map(function(r){return'<button class="ctab'+(r==='3M'?' active':'')+'" id="rng-'+r+'" onclick="switchRange(\''+r+'\')">'+r+'</button>';}).join('')+
+      '</div></div>'+
+      '<canvas id="candleCanvas" style="width:100%;display:block;border-radius:6px"></canvas>'+
+      '<canvas id="lineCanvas"   style="width:100%;display:none;border-radius:6px"></canvas>'+
+      '<canvas id="volumeCanvas" style="width:100%;display:none;border-radius:6px"></canvas>'+
+      '</div>'+
+      // Key stats
+      '<div class="card"><div class="chdr"><h2 class="ct">Key Statistics</h2></div>'+
+      '<div class="g2" style="gap:10px">'+
+      [['Previous Close','&#x20B9;'+(s.previousClose||0).toFixed(2)],
+       ['52W High','&#x20B9;'+(s.weekHigh52||0).toFixed(2)],
+       ['52W Low','&#x20B9;'+(s.weekLow52||0).toFixed(2)],
+       ['P/E Ratio',(s.peRatio||0).toFixed(2)+'x'],
+       ['EPS (TTM)','&#x20B9;'+(s.eps||0).toFixed(2)],
+       ['Avg Volume',((s.vol||5000000)/1000000).toFixed(1)+'M']].map(function(kv){
+        return'<div style="padding:12px 14px;background:var(--card2);border-radius:var(--rs)"><div style="font-size:.7rem;color:var(--mute);margin-bottom:3px">'+kv[0]+'</div><div style="font-weight:700;font-size:.95rem">'+kv[1]+'</div></div>';
+      }).join('')+
+      '</div></div>'+
+      // News
+      '<div class="card"><div class="chdr"><h2 class="ct">Latest News</h2>'+(sigTxt?'<span class="sig '+sigCls+'" style="font-size:.7rem">'+sigTxt+'</span>':'')+' </div>'+
+      (newsHtml||'<p style="color:var(--mute)">No news available</p>')+
+      '</div>'+
+      // AI
+      '<div class="card" id="aiCard"><div class="chdr"><h2 class="ct">AI Analysis</h2>'+
+      '<button class="btn btn-sm" style="background:rgba(139,92,246,.12);color:var(--purple);border:1px solid rgba(139,92,246,.2)" onclick="analyzeStock(\''+sym+'\')">&#x2728; Analyze</button>'+
+      '</div><div id="aiResult" style="text-align:center;padding:30px 0;color:var(--mute)">'+
+      '<div style="font-size:2.5rem;margin-bottom:10px">&#x1F916;</div>'+
+      '<p style="font-size:.875rem">Click &#x2728; Analyze for an AI-powered recommendation</p>'+
+      '</div></div>'+
+      '</div>'+
+      // Right panel
+      '<div style="display:flex;flex-direction:column;gap:14px">'+
+      '<div class="card"><h2 class="ct" style="margin-bottom:16px">Virtual Trade</h2>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">'+
+      '<button id="btnBuy"  class="btn btn-success" style="justify-content:center" onclick="setTrade(\'BUY\')" >&#x25B2; BUY</button>'+
+      '<button id="btnSell" class="btn btn-ghost"   style="justify-content:center" onclick="setTrade(\'SELL\')">&#x25BC; SELL</button>'+
+      '</div>'+
+      '<div class="fg"><label class="fl">Quantity</label><input class="fi" type="number" id="tradeQty" value="1" min="1" oninput="calcTotal('+s.currentPrice+')"></div>'+
+      '<div style="background:var(--card2);border-radius:var(--rs);padding:12px 14px;margin-bottom:14px">'+
+      '<div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:5px"><span style="color:var(--mute)">Price/share</span><span>&#x20B9;'+s.currentPrice.toFixed(2)+'</span></div>'+
+      '<div style="display:flex;justify-content:space-between;font-size:.88rem;font-weight:700"><span style="color:var(--mute)">Total</span><span id="tradeTotal">&#x20B9;'+s.currentPrice.toFixed(2)+'</span></div>'+
+      '</div>'+
+      '<button id="btnExec" class="btn btn-success" style="width:100%;justify-content:center" onclick="execTrade(\''+sym+'\','+s.currentPrice+')">BUY 1 Share</button>'+
+      '<p style="text-align:center;font-size:.7rem;color:var(--mute);margin-top:8px">Virtual capital only</p></div>'+
+      '<button id="btnWatch" class="btn '+(inW?'btn-danger':'btn-ghost')+'" style="width:100%;justify-content:center" onclick="toggleWatch(\''+sym+'\')">'+(inW?'Remove from Watchlist':'&#x2B50; Add to Watchlist')+'</button>'+
+      '</div></div>';
+
+    if (_cv) _cv.scrollTop = 0;  window.scrollTo(0, 0);
+    setTimeout(function(){ drawChart('candle', '3M'); }, 80);
+  } catch(e) {
+    console.error('loadStock error:', e);
+    document.getElementById('stockContent').innerHTML='<div class="card" style="text-align:center;padding:40px"><p style="color:var(--red);font-size:1rem">Failed to load '+sym+'</p><p style="color:var(--mute);font-size:.85rem;margin-top:8px">'+e.message+'</p></div>';
+  }
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+function getRange(r) {
+  var n = r==='1M'?22:r==='3M'?66:r==='6M'?130:rawHistory.length;
+  return rawHistory.slice(-n);
+}
+function ma(arr, n) {
+  return arr.map(function(_,i){ var sl=arr.slice(Math.max(0,i-n+1),i+1); return sl.reduce(function(a,b){return a+b;},0)/sl.length; });
+}
+
+function showChart(type) {
+  activeChart = type;
+  ['candle','line','volume'].forEach(function(t){
+    var c=document.getElementById(t+'Canvas'); if(c) c.style.display=(t===type?'block':'none');
+    var b=document.getElementById('tab-'+t); if(b) b.classList.toggle('active',t===type);
+  });
+  drawChart(type, curRange);
+}
+
+function switchRange(r) {
+  curRange = r;
+  ['1M','3M','6M','1Y'].forEach(function(x){ var b=document.getElementById('rng-'+x); if(b) b.classList.toggle('active',x===r); });
+  drawChart(activeChart, r);
+}
+
+// ── 1. CANDLESTICK (pure canvas) ─────────────────────────────────────────────
+function drawCandlestick(data) {
+  var canvas = document.getElementById('candleCanvas');
+  if (!canvas) return;
+  var dpr = window.devicePixelRatio || 1;
+  var W = canvas.parentElement.clientWidth || 800;
+  var H = 340;
+  // Save scroll before resize to prevent page jump
+  var _scrollY = window.scrollY || document.documentElement.scrollTop;
+  var _content = document.querySelector('.content');
+  var _contentScroll = _content ? _content.scrollTop : 0;
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  // Restore scroll immediately after resize
+  if (_content) _content.scrollTop = _contentScroll;
+  window.scrollTo(0, _scrollY);
+  var ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  var PAD = { top:24, right:60, bottom:36, left:12 };
+  var cW = W - PAD.left - PAD.right;
+  var cH = H - PAD.top  - PAD.bottom;
+
+  // Background
+  ctx.fillStyle = '#0e1525';
+  ctx.fillRect(0, 0, W, H);
+
+  if (!data.length) return;
+
+  var highs  = data.map(function(d){ return d.high;  });
+  var lows   = data.map(function(d){ return d.low;   });
+  var closes = data.map(function(d){ return d.close; });
+  var maxP = Math.max.apply(null, highs);
+  var minP = Math.min.apply(null, lows);
+  var pad  = (maxP - minP) * 0.06;
+  maxP += pad; minP -= pad;
+
+  var toY = function(v){ return PAD.top + cH - (v - minP) / (maxP - minP) * cH; };
+
+  var candleW = Math.max(2, Math.floor(cW / data.length) - 2);
+  var gap     = cW / data.length;
+
+  // Grid lines
+  var steps = 5;
+  ctx.strokeStyle = 'rgba(255,255,255,.05)';
+  ctx.lineWidth = 1;
+  for (var i = 0; i <= steps; i++) {
+    var y = PAD.top + (cH / steps) * i;
+    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(W - PAD.right, y); ctx.stroke();
+    var val = maxP - (maxP - minP) / steps * i;
+    ctx.fillStyle = '#4a5a72'; ctx.font = '10px Inter,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('₹' + Math.round(val).toLocaleString('en-IN'), W - PAD.right + 8, y + 3);
+  }
+
+  // MA 20 & 50
+  var ma20 = ma(closes, 20);
+  var ma50 = ma(closes, 50);
+  [[ma20,'#3b82f6','MA20'],[ma50,'#f59e0b','MA50']].forEach(function(m,mi){
+    ctx.strokeStyle = m[1]; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+    ctx.beginPath();
+    data.forEach(function(d,i){
+      var x = PAD.left + i * gap + gap/2;
+      var y = toY(m[0][i]);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    // Legend
+    ctx.fillStyle = m[1]; ctx.font = 'bold 10px Inter,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(m[2], PAD.left + mi * 70, PAD.top - 6);
+  });
+
+  // Candles
+  data.forEach(function(d, i) {
+    var x    = PAD.left + i * gap + gap/2;
+    var isUp = d.close >= d.open;
+    var col  = isUp ? '#10b981' : '#ef4444';
+    var oY   = toY(d.open);
+    var cY   = toY(d.close);
+    var hY   = toY(d.high);
+    var lY   = toY(d.low);
+
+    // Wick
+    ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x, hY); ctx.lineTo(x, lY); ctx.stroke();
+
+    // Body
+    var bodyTop = Math.min(oY, cY);
+    var bodyH   = Math.max(Math.abs(cY - oY), 1);
+    ctx.fillStyle = col;
+    ctx.fillRect(x - candleW/2, bodyTop, candleW, bodyH);
+  });
+
+  // X-axis date labels
+  ctx.fillStyle = '#4a5a72'; ctx.font = '10px Inter,sans-serif'; ctx.textAlign = 'center';
+  var labelEvery = Math.ceil(data.length / 8);
+  data.forEach(function(d, i) {
+    if (i % labelEvery !== 0) return;
+    var x = PAD.left + i * gap + gap/2;
+    var parts = d.date.split('-');
+    var label = parts[2] + '/' + parts[1];
+    ctx.fillText(label, x, H - 8);
+  });
+
+  // Border
+  ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1; ctx.setLineDash([]);
+  ctx.strokeRect(PAD.left, PAD.top, cW, cH);
+}
+
+// ── 2. LINE CHART + MA20 + MA50 (Chart.js) ───────────────────────────────────
+var lineChartInst = null;
+function drawLineChart(data) {
+  var canvas = document.getElementById('lineCanvas');
+  if (!canvas) return;
+  canvas.style.width  = '100%';
+  canvas.style.height = '340px';
+  if (lineChartInst) { lineChartInst.destroy(); lineChartInst = null; }
+
+  var closes = data.map(function(d){ return d.close; });
+  var labels  = data.map(function(d){ return d.date.slice(5); });
+  var ma20v   = ma(closes,20).map(function(v){ return Math.round(v*100)/100; });
+  var ma50v   = ma(closes,50).map(function(v){ return Math.round(v*100)/100; });
+
+  var lastClose = closes[closes.length-1];
+  var firstClose= closes[0];
+  var isUp = lastClose >= firstClose;
+
+  lineChartInst = new Chart(canvas.getContext('2d'), {
+    data: {
+      labels: labels,
+      datasets: [
+        { type:'line', label:'Price', data:closes, borderColor: isUp?'#10b981':'#ef4444',
+          backgroundColor: isUp?'rgba(16,185,129,.06)':'rgba(239,68,68,.06)',
+          fill:true, tension:.35, pointRadius:0, borderWidth:2, order:3 },
+        { type:'line', label:'MA 20', data:ma20v, borderColor:'#3b82f6',
+          fill:false, tension:.3, pointRadius:0, borderWidth:1.5, borderDash:[], order:2 },
+        { type:'line', label:'MA 50', data:ma50v, borderColor:'#f59e0b',
+          fill:false, tension:.3, pointRadius:0, borderWidth:1.5, borderDash:[], order:1 }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false, animation:{duration:300},
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ display:true, position:'top', align:'end', labels:{ color:'#8899b4', boxWidth:12, padding:16, font:{size:11} } },
+        tooltip:{ backgroundColor:'#1a2235', borderColor:'#1c2a3f', borderWidth:1, titleColor:'#f0f4ff', bodyColor:'#8899b4',
+          callbacks:{ label:function(ctx){ return ctx.dataset.label+': ₹'+ctx.parsed.y.toFixed(2); } } }
+      },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#4a5a72', maxTicksLimit:8, font:{size:11}} },
+        y:{ position:'right', grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#4a5a72', font:{size:11}, callback:function(v){return'₹'+v.toLocaleString('en-IN');}} }
+      }
+    }
+  });
+}
+
+// ── 3. VOLUME BAR CHART (Chart.js) ───────────────────────────────────────────
+var volChartInst = null;
+function drawVolumeChart(data) {
+  var canvas = document.getElementById('volumeCanvas');
+  if (!canvas) return;
+  canvas.style.width  = '100%';
+  canvas.style.height = '340px';
+  if (volChartInst) { volChartInst.destroy(); volChartInst = null; }
+
+  var closes  = data.map(function(d){ return d.close; });
+  var volumes = data.map(function(d){ return d.volume; });
+  var labels  = data.map(function(d){ return d.date.slice(5); });
+  var avgVol  = volumes.reduce(function(a,b){return a+b;},0)/volumes.length;
+
+  var barColors = data.map(function(d,i){
+    return d.close >= (i>0?data[i-1].close:d.open) ? 'rgba(16,185,129,.7)' : 'rgba(239,68,68,.7)';
+  });
+
+  volChartInst = new Chart(canvas.getContext('2d'), {
+    data: {
+      labels: labels,
+      datasets: [
+        { type:'bar', label:'Volume', data:volumes, backgroundColor:barColors, borderRadius:2, order:2 },
+        { type:'line', label:'Avg Volume', data:Array(data.length).fill(Math.round(avgVol)),
+          borderColor:'#f59e0b', borderWidth:1.5, fill:false, pointRadius:0, tension:0, order:1 }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false, animation:{duration:300},
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ display:true, position:'top', align:'end', labels:{ color:'#8899b4', boxWidth:12, padding:16, font:{size:11} } },
+        tooltip:{ backgroundColor:'#1a2235', borderColor:'#1c2a3f', borderWidth:1, titleColor:'#f0f4ff', bodyColor:'#8899b4',
+          callbacks:{ label:function(ctx){ return ctx.dataset.label+': '+(ctx.parsed.y/1000000).toFixed(2)+'M shares'; } } }
+      },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#4a5a72', maxTicksLimit:8, font:{size:11}} },
+        y:{ position:'right', grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#4a5a72', font:{size:11}, callback:function(v){return(v/1000000).toFixed(1)+'M';}} }
+      }
+    }
+  });
+}
+
+// ── Master draw dispatcher ────────────────────────────────────────────────────
+function drawChart(type, range) {
+  var data = getRange(range);
+  if (type === 'candle')  drawCandlestick(data);
+  if (type === 'line')    drawLineChart(data);
+  if (type === 'volume')  drawVolumeChart(data);
+}
+
+function switchRange(r) {
+  curRange = r;
+  ['1M','3M','6M','1Y'].forEach(function(x){ var b=document.getElementById('rng-'+x); if(b) b.classList.toggle('active',x===r); });
+  drawChart(activeChart, r);
+}
+
+
+function setTrade(t) {
+  tradeType=t; var iB=t==='BUY';
+  var bb=document.getElementById('btnBuy'),sb=document.getElementById('btnSell'),eb=document.getElementById('btnExec');
+  if(bb){bb.className='btn '+(iB?'btn-success':'btn-ghost');bb.style.justifyContent='center';}
+  if(sb){sb.className='btn '+(iB?'btn-ghost':'btn-danger');sb.style.justifyContent='center';}
+  var qty=parseInt((document.getElementById('tradeQty')||{}).value||'1');
+  if(eb){eb.textContent=t+' '+qty+' Share'+(qty>1?'s':'');eb.className='btn '+(iB?'btn-success':'btn-danger');eb.style.cssText='width:100%;justify-content:center';}
+}
+function calcTotal(price) {
+  var qty=parseInt((document.getElementById('tradeQty')||{}).value||'1');
+  var tt=document.getElementById('tradeTotal');var eb=document.getElementById('btnExec');
+  if(tt)tt.textContent='₹'+(price*qty).toFixed(2);
+  if(eb)eb.textContent=tradeType+' '+qty+' Share'+(qty>1?'s':'');
+}
+async function execTrade(sym,price){
+  var qty=parseInt((document.getElementById('tradeQty')||{}).value||'1');
+  var btn=document.getElementById('btnExec'); if(btn){btn.disabled=true;btn.textContent='Processing…';}
+  try{await api('POST','/api/portfolio/trade',{symbol:sym,quantity:qty,type:tradeType});toast(tradeType+' '+qty+' shares of '+sym+' executed','ok');}
+  catch(e){toast(e.message,'err');}
+  finally{if(btn){btn.disabled=false;setTrade(tradeType);}}
+}
+async function toggleWatch(sym){
+  var btn=document.getElementById('btnWatch'); var inW=btn&&btn.classList.contains('btn-danger');
+  try{
+    if(inW){await api('DELETE','/api/watchlist/'+sym);if(btn){btn.textContent='⭐ Add to Watchlist';btn.className='btn btn-ghost';btn.style='width:100%;justify-content:center';}toast(sym+' removed from watchlist');}
+    else{await api('POST','/api/watchlist/'+sym);if(btn){btn.textContent='Remove from Watchlist';btn.className='btn btn-danger';btn.style='width:100%;justify-content:center';}toast(sym+' added to watchlist','ok');}
+  }catch(e){toast(e.message,'err');}
+}
+async function analyzeStock(sym){
+  var btn=document.querySelector('#aiCard button'); if(btn){btn.disabled=true;btn.textContent='Analyzing…';}
+  var el=document.getElementById('aiResult'); if(el)el.innerHTML='<div class="spin"></div>';
+  try{
+    var d=await api('POST','/api/ai/analyze-stock',{symbol:sym});
+    if(d.analysis==='API_KEY_NOT_SET'){if(el)el.innerHTML='<div style="text-align:center;padding:24px"><div style="font-size:2rem;margin-bottom:10px">🔑</div><p style="color:var(--sub);margin-bottom:14px">Claude API key not configured</p><button class="btn btn-primary btn-sm" onclick="goPage(\'settings\')">Configure in Settings</button></div>';return;}
+    var rc={BUY:'var(--green)',SELL:'var(--red)',HOLD:'var(--orange)'};
+    if(el)el.innerHTML=
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'+
+      '<span style="padding:5px 14px;border-radius:999px;font-weight:800;font-size:.9rem;background:rgba(0,0,0,.3);color:'+(rc[d.recommendation]||'var(--sub)')+'">'+d.recommendation+'</span>'+
+      '<span class="badge bpu">Risk: '+(d.riskLevel||'MEDIUM')+'</span></div>'+
+      '<div style="background:var(--card2);border-radius:var(--rs);padding:16px;font-size:.85rem;line-height:1.75;color:var(--sub);white-space:pre-wrap;max-height:300px;overflow-y:auto">'+d.analysis.replace(/</g,'&lt;')+'</div>'+
+      '<div class="disc" style="margin-top:12px">'+d.disclaimer+'</div>';
+  }catch(e){if(el)el.innerHTML='<p style="color:var(--red)">'+e.message+'</p>';}
+  finally{if(btn){btn.disabled=false;btn.textContent='✨ Analyze';}}
+}
+
+// ─── Buy Signals ──────────────────────────────────────────────────────────────
+async function loadSignals(){
+  var el=document.getElementById('signalsContent'); el.innerHTML='<div class="spin"></div>';
+  try{
+    var picks=await api('GET','/api/stocks/buy-signals');
+    if(!picks.length){el.innerHTML='<div class="card" style="text-align:center;padding:40px;color:var(--mute)">No strong signals at the moment. Check back soon.</div>';return;}
+    el.innerHTML='<div style="display:grid;gap:18px">'+picks.map(function(s){
+      var sig=s.signal||{}; var cls=sig.signal==='STRONG BUY'?'ssb':sig.signal==='BUY'?'sb':'sh';
+      var sigLbl=sig.signal==='STRONG BUY'?'STRONG BUY':sig.signal==='BUY'?'BUY':'HOLD';
+      var up=s.changePercent>=0;
+      return '<div class="card">'+
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px">'+
+        '<div style="display:flex;align-items:center;gap:12px">'+
+        '<div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+
+        '<span style="font-size:1.2rem;font-weight:800;color:var(--blue);cursor:pointer" onclick="selectStock(\''+s.symbol+'\')">'+s.symbol+'</span>'+
+        '<span class="badge bb">'+s.market+'</span><span class="badge bpu">'+s.sector+'</span></div>'+
+        '<div style="font-size:.8rem;color:var(--mute);margin-top:2px">'+s.name+'</div></div></div>'+
+        '<div style="text-align:right"><div style="font-size:1.5rem;font-weight:800">₹'+s.currentPrice.toFixed(2)+'</div>'+
+        '<div class="'+(up?'pos':'neg')+'" style="font-size:.85rem">'+(up?'▲':'▼')+' '+Math.abs(s.changePercent).toFixed(2)+'% today</div></div></div>'+
+        // Signal bar
+        '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">'+
+        '<span class="sig '+cls+'">'+sigLbl+'</span>'+
+        '<div style="flex:1;min-width:100px"><div style="font-size:.7rem;color:var(--mute);margin-bottom:3px">Signal score: '+sig.score+'/100</div>'+
+        '<div class="sbar"><div class="sfill" style="width:'+sig.score+'%;background:'+(sig.score>=60?'var(--green)':sig.score>=40?'var(--teal)':'var(--orange)')+'"></div></div></div>'+
+        '<div style="font-size:.75rem;color:var(--mute)">📰 '+sig.bull+' bullish  ·  '+sig.bear+' bearish</div></div>'+
+        // News
+        '<div style="margin-bottom:16px">'+
+        '<div style="font-size:.7rem;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Latest News</div>'+
+        (s.news||[]).map(function(n){return'<div class="nc '+(n.up?'up':'dn')+'"><div class="nh">'+n.h+'</div><div class="ns">'+n.s+'</div><div class="nt">'+n.t+' · <span style="color:'+(n.up?'var(--green)':'var(--red)')+'">'+(n.up?'▲ Bullish':'▼ Bearish')+'</span></div></div>';}).join('')+
+        '</div>'+
+        // Stats row
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">'+
+        ['P/E: '+s.peRatio+'x','52W High: ₹'+s.weekHigh52,'52W Low: ₹'+s.weekLow52].map(function(v){return'<div style="text-align:center;padding:8px 6px;background:var(--card2);border-radius:var(--rs);font-size:.78rem;color:var(--sub)">'+v+'</div>';}).join('')+
+        '</div>'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+        '<button class="btn btn-primary btn-sm" onclick="selectStock(\''+s.symbol+'\')">View Chart →</button>'+
+        '<button class="btn btn-success btn-sm" onclick="qBuy(\''+s.symbol+'\')">▲ Quick BUY</button>'+
+        '<button class="btn btn-ghost btn-sm" onclick="qWatch(\''+s.symbol+'\')">⭐ Watchlist</button>'+
+        '</div></div>';
+    }).join('')+'</div>';
+  }catch(e){el.innerHTML='<div class="card"><p style="color:var(--red)">'+e.message+'</p></div>';}
+}
+async function qBuy(sym){try{await api('POST','/api/portfolio/trade',{symbol:sym,quantity:1,type:'BUY'});toast('BUY 1 share of '+sym+' executed','ok');}catch(e){toast(e.message,'err');}}
+async function qWatch(sym){try{await api('POST','/api/watchlist/'+sym);toast(sym+' added to watchlist','ok');}catch(e){toast(e.message,'err');}}
+
+// ─── Watchlist ────────────────────────────────────────────────────────────────
+async function loadWatchlist(){
+  var el=document.getElementById('watchTable'); el.innerHTML='<div class="spin"></div>';
+  try{
+    var items=await api('GET','/api/watchlist');
+    document.getElementById('watchSub').textContent=(items.length||'No')+' stocks tracked';
+    if(!items.length){el.innerHTML='<div style="text-align:center;padding:48px;color:var(--mute)"><div style="font-size:3rem;margin-bottom:12px">⭐</div><p>Your watchlist is empty</p><p style="font-size:.82rem;margin-top:6px">Search for stocks and add them to track</p></div>';return;}
+    el.innerHTML='<div style="overflow-x:auto"><table><thead><tr><th>Symbol</th><th>Company</th><th>Price</th><th>Change</th><th>Market</th><th>Added</th><th></th></tr></thead><tbody>'+
+    items.map(function(w){var st=w.stock||{};var p=st.currentPrice||st.price||0;var c=st.changePercent||st.chg||0;var up=c>=0;
+      return '<tr><td><span style="color:var(--blue);font-weight:700;cursor:pointer" onclick="selectStock(\''+(w.symbol||st.symbol)+'\')">'+(w.symbol||st.symbol)+'</span></td>'+
+      '<td style="color:var(--sub);font-size:.82rem">'+(st.name||'')+'</td>'+
+      '<td style="font-weight:700">₹'+p.toFixed(2)+'</td>'+
+      '<td class="'+(up?'pos':'neg')+'">'+(up?'▲':'▼')+' '+Math.abs(c).toFixed(2)+'%</td>'+
+      '<td><span class="badge bb">'+(st.market||'NSE')+'</span></td>'+
+      '<td style="color:var(--mute);font-size:.78rem">'+(w.addedAt||'').slice(0,10)+'</td>'+
+      '<td><div style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm" onclick="selectStock(\''+(w.symbol||st.symbol)+'\')">View</button><button class="btn btn-danger btn-sm" onclick="rmWatch(\''+(w.symbol||st.symbol)+'\')">Remove</button></div></td></tr>';
+    }).join('')+'</tbody></table></div>';
+  }catch(e){el.innerHTML='<p style="color:var(--red);padding:20px">'+e.message+'</p>';}
+}
+async function rmWatch(sym){try{await api('DELETE','/api/watchlist/'+sym);toast(sym+' removed');loadWatchlist();}catch(e){toast(e.message,'err');}}
+
+// ─── Portfolio ────────────────────────────────────────────────────────────────
+async function loadPortfolio(){
+  var el=document.getElementById('pfContent'); el.innerHTML='<div class="spin"></div>';
+  try{
+    var pf=await api('GET','/api/portfolio'); var pp=pf.totalPnl>=0;
+    var hTbl=(!pf.holdings||!pf.holdings.length)?
+      '<div style="text-align:center;padding:48px;color:var(--mute)"><div style="font-size:3rem;margin-bottom:12px">💼</div><p>No holdings yet</p><p style="font-size:.82rem;margin-top:6px">Search for stocks and start virtual trading</p></div>':
+      '<div style="overflow-x:auto"><table><thead><tr><th>Symbol</th><th>Qty</th><th>Avg Cost</th><th>LTP</th><th>Market Value</th><th>P&L</th></tr></thead><tbody>'+
+      pf.holdings.map(function(h){var pos=h.pnl>=0;return'<tr><td><span style="color:var(--blue);font-weight:700;cursor:pointer" onclick="selectStock(\''+h.symbol+'\')">'+h.symbol+'</span><div style="font-size:.72rem;color:var(--mute)">'+h.name+'</div></td>'+
+      '<td style="font-weight:700">'+h.quantity+'</td><td>₹'+h.avgBuyPrice.toFixed(2)+'</td><td>₹'+h.currentPrice.toFixed(2)+'</td>'+
+      '<td style="font-weight:700">₹'+h.currentValue.toLocaleString('en-IN',{minimumFractionDigits:2})+'</td>'+
+      '<td><div class="'+(pos?'pos':'neg')+'" style="font-weight:700">'+(pos?'+':'')+'₹'+h.pnl.toFixed(2)+'</div><div class="'+(pos?'pos':'neg')+'" style="font-size:.74rem">'+(pos?'+':'')+h.pnlPercent.toFixed(2)+'%</div></td></tr>';
+      }).join('')+'</tbody></table></div>';
+    var tHtml=pf.recentTransactions&&pf.recentTransactions.length?
+      '<div class="card" style="margin-top:18px"><div class="chdr"><h2 class="ct">Transaction History</h2></div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Symbol</th><th>Type</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>'+
+      pf.recentTransactions.map(function(t){var sym=t.stock&&t.stock.symbol||t.stockSymbol||t.s||'';return'<tr><td style="color:var(--mute);font-size:.78rem">'+(t.transactionDate||'').slice(0,10)+'</td>'+
+      '<td><span style="color:var(--blue);font-weight:700;cursor:pointer" onclick="selectStock(\''+sym+'\')">'+sym+'</span></td>'+
+      '<td><span class="badge '+(t.type==='BUY'?'bg':'br')+'">'+t.type+'</span></td>'+
+      '<td>'+(t.quantity||t.q||0)+'</td><td>₹'+(t.price||0).toFixed(2)+'</td><td style="font-weight:700">₹'+(t.totalAmount||t.a||0).toFixed(2)+'</td></tr>';}).join('')+
+      '</tbody></table></div></div>':'';
+    el.innerHTML=
+      '<div class="g4" style="margin-bottom:18px">'+
+      '<div class="sc"><div class="slb">Total Value</div><div class="sv">₹'+pf.totalValue.toLocaleString('en-IN',{minimumFractionDigits:2})+'</div><div class="scc neut">Portfolio worth</div></div>'+
+      '<div class="sc blue"><div class="slb">Available Cash</div><div class="sv" style="color:var(--blue)">₹'+pf.balance.toLocaleString('en-IN',{minimumFractionDigits:2})+'</div><div class="scc neut">Ready to invest</div></div>'+
+      '<div class="sc orange"><div class="slb">Invested Value</div><div class="sv" style="color:var(--orange)">₹'+pf.holdingsValue.toLocaleString('en-IN',{minimumFractionDigits:2})+'</div><div class="scc neut">'+(pf.holdings?pf.holdings.length:0)+' positions</div></div>'+
+      '<div class="sc '+(pp?'green':'red')+'"><div class="slb">Total P&L</div><div class="sv" style="color:'+(pp?'var(--green)':'var(--red)')+'">'+(pp?'+':'')+'₹'+pf.totalPnl.toLocaleString('en-IN',{minimumFractionDigits:2})+'</div><div class="scc '+(pp?'pos':'neg')+'">'+(pp?'+':'')+( pf.pnlPercent||0).toFixed(2)+'% overall</div></div>'+
+      '</div>'+
+      '<div class="card"><div class="chdr"><h2 class="ct">Holdings</h2></div>'+hTbl+'</div>'+tHtml;
+  }catch(e){el.innerHTML='<div class="card"><p style="color:var(--red)">'+e.message+'</p></div>';}
+}
+
+// ─── AI Chat ──────────────────────────────────────────────────────────────────
+var PILLS=['Best stocks to buy in India now','Explain P/E ratio with Indian example','How does RBI rate affect markets?','What is Nifty 50?','NSE vs BSE differences','How to start SIP investing?','Best sectors for FY25?','What is SEBI?'];
+function initChat(){
+  addMsg('ai','Namaste! 🙏 I\'m your Indian market assistant powered by Claude.\n\nI can help with:\n• Stock analysis for NSE/BSE stocks\n• Investment strategies and portfolio planning\n• Market concepts — P/E, EPS, SIP, ELSS\n• RBI policy, SEBI regulations, FII/DII activity\n• Technical and fundamental analysis\n\nWhat would you like to know?');
+  var p=document.getElementById('chatPills'); if(p)p.innerHTML=PILLS.map(function(q){return'<span class="pill" onclick="sendChat(\''+q.replace(/'/g,"\\'")+'\')" style="cursor:pointer">'+q+'</span>';}).join('');
+}
+function addMsg(role,content){
+  var wrap=document.getElementById('chatMsgs'); if(!wrap)return;
+  var d=document.createElement('div'); d.className='msg '+role;
+  d.innerHTML=(role==='ai'?'<div style="font-size:.7rem;color:var(--mute);margin-bottom:4px;font-weight:500">AI Assistant</div>':'')+
+    '<div class="cb">'+content.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>')+'</div>';
+  wrap.appendChild(d); wrap.scrollTop=wrap.scrollHeight;
+  chatHistory.push({role:role,content:content});
+}
+async function sendChat(msg){
+  var inp=document.getElementById('chatInput');
+  var txt=(msg||(inp?inp.value:'')).trim(); if(!txt)return;
+  if(inp)inp.value='';
+  document.getElementById('chatPills').innerHTML='';
+  addMsg('user',txt);
+  var btn=document.getElementById('sendBtn'); if(btn){btn.disabled=true;btn.textContent='…';}
+  var wrap=document.getElementById('chatMsgs');
+  var typing=document.createElement('div'); typing.className='msg ai'; typing.id='typing';
+  typing.innerHTML='<div class="cb" style="color:var(--mute)">Thinking…</div>';
+  if(wrap){wrap.appendChild(typing);wrap.scrollTop=wrap.scrollHeight;}
+  try{
+    var hist=chatHistory.slice(-8).map(function(m){return{role:m.role==='ai'?'assistant':'user',content:m.content};});
+    var d=await api('POST','/api/ai/chat',{message:txt,history:hist});
+    var t=document.getElementById('typing'); if(t)t.remove();
+    if(d.reply==='API_KEY_NOT_SET')addMsg('ai','Claude API key is not configured yet.\n\nGo to ⚙️ Settings → Claude AI and add your key.\nGet one free at console.anthropic.com');
+    else addMsg('ai',d.reply||'No response');
+  }catch(e){var t=document.getElementById('typing');if(t)t.remove();addMsg('ai','Error: '+e.message);}
+  finally{if(btn){btn.disabled=false;btn.textContent='Send';}}
+}
+function clearChat(){chatHistory=[];var m=document.getElementById('chatMsgs');if(m)m.innerHTML='';initChat();}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+async function loadSettings(){
+  api('GET','/api/settings/ai-key').then(function(d){
+    var el=document.getElementById('aiStatus');if(el)el.innerHTML=d.configured?'<span class="badge bg">Connected — '+d.keyPreview+'</span>':'<span class="badge br">Not configured</span>';
+  }).catch(function(){});
+  api('GET','/api/settings/status').then(function(s){
+    var em=document.getElementById('emailStatus');if(em)em.innerHTML=s.resend?'<span class="badge bg">Resend active</span>':'<span class="badge bo">Console fallback</span>';
+    var go=document.getElementById('googleStatus');if(go)go.innerHTML=s.google?'<span class="badge bg">Configured</span>':'<span class="badge br">Not set</span>';
+  }).catch(function(){});
+}
+async function saveApiKey(){
+  var inp=document.getElementById('apiKeyInput'),btn=document.getElementById('saveKeyBtn'),msg=document.getElementById('keyMsg');
+  if(!inp||!inp.value.trim()){toast('Please enter your API key','err');return;}
+  btn.disabled=true; btn.textContent='Saving…';
+  try{
+    var d=await api('POST','/api/settings/ai-key',{apiKey:inp.value.trim()});
+    inp.value=''; msg.innerHTML='<div class="alert alert-ok">'+d.message+'</div>'; msg.style.display='block';
+    loadSettings(); toast('Claude AI connected','ok');
+  }catch(e){msg.innerHTML='<div class="alert alert-err">'+e.message+'</div>';msg.style.display='block';}
+  finally{btn.disabled=false;btn.textContent='Save Key';}
+}
+async function clearApiKey(){try{await api('DELETE','/api/settings/ai-key');loadSettings();toast('Key cleared');}catch(e){toast(e.message,'err');}}
+
+async function saveResendKey() {
+  var inp=document.getElementById('resendKeyInput'), btn=document.getElementById('saveResendBtn'), msg=document.getElementById('resendMsg');
+  if(!inp||!inp.value.trim()){toast('Please enter your Resend API key','err');return;}
+  btn.disabled=true; btn.textContent='Saving...';
+  try {
+    var d=await api('POST','/api/settings/resend-key',{apiKey:inp.value.trim()});
+    inp.value='';
+    msg.innerHTML='<div class="alert alert-ok">'+d.message+'</div>'; msg.style.display='block';
+    loadSettings(); toast('Email OTP activated!','ok');
+  } catch(e) {
+    msg.innerHTML='<div class="alert alert-err">'+e.message+'</div>'; msg.style.display='block';
+  } finally { btn.disabled=false; btn.textContent='Save Key'; }
+}
+async function clearResendKey(){
+  try { await api('DELETE','/api/settings/resend-key'); loadSettings(); toast('Resend key cleared'); }
+  catch(e){ toast(e.message,'err'); }
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, type) {
+  var t=document.createElement('div'); t.className='toast';
+  t.style.cssText='background:'+(type==='ok'?'var(--green)':type==='err'?'var(--red)':'var(--blue)')+';color:#fff';
+  t.textContent=msg; document.body.appendChild(t);
+  setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},3200);
+}
+</script>
+
+<!-- Server Config Modal — shown when app can't reach server -->
+<div id="serverConfigModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;place-items:center;align-items:center;justify-content:center">
+  <div style="background:#151e2e;border:1px solid #1a2840;border-radius:16px;padding:32px;max-width:360px;width:90%;margin:auto">
+    <div style="font-size:2rem;text-align:center;margin-bottom:12px">🔌</div>
+    <h2 style="font-size:1.1rem;font-weight:700;text-align:center;margin-bottom:6px;color:#e8f0ff">Connect to Server</h2>
+    <p style="font-size:.82rem;color:#7b90b8;text-align:center;margin-bottom:20px;line-height:1.5">
+      Enter your computer's IP address where <code style="background:#1a2840;padding:2px 6px;border-radius:4px">node server.js</code> is running
+    </p>
+    <div style="margin-bottom:14px">
+      <label style="display:block;font-size:.78rem;color:#7b90b8;margin-bottom:5px">Server URL</label>
+      <input id="serverUrlInput" type="url" 
+        style="width:100%;padding:10px 13px;background:#0d1422;border:1.5px solid #1a2840;border-radius:8px;color:#e8f0ff;font-size:.9rem;outline:none"
+        placeholder="http://192.168.1.10:4000">
+    </div>
+    <p style="font-size:.74rem;color:#3d506e;margin-bottom:16px">
+      💡 Find your IP: Windows → <code>ipconfig</code> | Mac/Linux → <code>ifconfig</code><br>
+      📱 Android emulator → use <code>http://10.0.2.2:4000</code>
+    </p>
+    <button onclick="saveServerUrl()" style="width:100%;padding:11px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:.9rem;font-weight:700;cursor:pointer;font-family:inherit">
+      Connect
+    </button>
+    <button onclick="document.getElementById('serverConfigModal').style.display='none'" 
+      style="width:100%;padding:10px;background:transparent;border:1px solid #1a2840;border-radius:8px;color:#7b90b8;font-size:.85rem;cursor:pointer;margin-top:8px;font-family:inherit">
+      Cancel
+    </button>
+  </div>
+</div>
+
+<script>
+function showServerConfig() {
+  var modal = document.getElementById('serverConfigModal');
+  var inp   = document.getElementById('serverUrlInput');
+  if (modal) {
+    modal.style.display = 'flex';
+    if (inp) inp.value = window.SERVER_URL || '';
+  }
+}
+function saveServerUrl() {
+  var inp = document.getElementById('serverUrlInput');
+  if (!inp || !inp.value.trim()) return;
+  var url = inp.value.trim().replace(/\/+$/, '');
+  window.SERVER_URL = url;
+  localStorage.setItem('sa_server_url', url);
+  document.getElementById('serverConfigModal').style.display = 'none';
+  // Retry boot
+  if (!token || !user) { showLogin(); } else { bootApp(); }
+  window.location.reload();
+}
+// Show server config button in settings
+document.addEventListener('DOMContentLoaded', function() {
+  var settingsPage = document.getElementById('page-settings');
+  if (settingsPage) {
+    var serverCard = document.createElement('div');
+    serverCard.className = 'card';
+    serverCard.style.maxWidth = '560px';
+    serverCard.style.marginTop = '18px';
+    serverCard.innerHTML = '<div class="chdr" style="margin-bottom:12px"><h2 class="ct">📱 Server Connection</h2></div>' +
+      '<p style="font-size:.83rem;color:var(--sub);margin-bottom:12px;line-height:1.6">Current server: <code style="background:var(--card2);padding:2px 6px;border-radius:4px" id="currentServerUrl"></code></p>' +
+      '<button class="btn btn-primary btn-sm" onclick="showServerConfig()">Change Server URL</button>';
+    settingsPage.appendChild(serverCard);
+    var el = document.getElementById('currentServerUrl');
+    if (el) el.textContent = window.SERVER_URL || 'Not set';
+  }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,3 @@
+rootProject.name = 'StockAI India'
+include ':app'
+project(':app').projectDir = new File('app')

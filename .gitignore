@@ -1,0 +1,14 @@
+node_modules/
+*.db
+stockai_data.json
+secret.key
+.env
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.apk
+*.aab
+*.jks
+.DS_Store
+Thumbs.db

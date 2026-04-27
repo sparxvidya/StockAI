@@ -1,0 +1,22 @@
+{
+  "name": "stockai-android",
+  "version": "1.0.0",
+  "description": "StockAI - Indian Market Intelligence Android App",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "echo 'Web app ready'",
+    "android": "npx cap copy android && npx cap open android",
+    "sync": "npx cap sync android",
+    "install-android": "npm install && npx cap add android && npx cap copy android"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "keywords": ["stock", "india", "nse", "bse", "android"],
+  "author": "StockAI Team",
+  "license": "MIT"
+}
